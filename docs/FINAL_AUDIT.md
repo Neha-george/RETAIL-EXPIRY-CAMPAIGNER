@@ -1,7 +1,7 @@
 # Retail Expiry Campaigner — Final Audit & Verification Report
 
 > **Audit Date**: 2026-12-17  
-> **Overall Verdict**: **CONDITIONALLY READY** — All offline engineering, database integrity, mocked-SDK `OpenAILLMClient`, deterministic guardrails, allocation, lifecycle, mathematical, security, and Streamlit `AppTest` checks passed (`39 passed, 0 failed, 1 skipped`, **92% combined statement+branch coverage across `src` and `app.py`**) with **zero known unresolved defects from the completed checks**.  
+> **Overall Verdict**: **CONDITIONALLY READY** — All offline engineering, database integrity, mocked-SDK `OpenAILLMClient`, deterministic guardrails, allocation, lifecycle, mathematical, security, and Streamlit `AppTest` checks passed (`44 passed, 0 failed, 1 skipped`, **94% combined statement+branch coverage across `src` and `app.py`**) with **zero known unresolved defects from the completed checks**.  
 > **Remaining Blockers**: (1) **Live LLM Blocker**: `d:\antigravity\cymonic\.env` is not present on disk (`HAS_KEY: False`), blocking live API contextual experiments (`test_real_llm.py` skipped). (2) **Manual Browser Blocker**: Visual Chrome browser rendering was not opened (automated UI verified via Streamlit `AppTest`; live server `task-240` launched at `http://localhost:8501` for manual inspection).
 
 ---
@@ -9,8 +9,8 @@
 ## 1. Executive Summary (AST-Reconciled)
 - **Python Files**: **24** total (`app.py` + `17` implementation modules under `src/` + `6` `__init__.py` packages = **18 implementation modules**).
 - **Classes**: **12** (`2` Protocols, `1` `CandidateOpportunity` dataclass, `1` `Settings` dataclass, `1` `OpenAILLMClient`, `7` Pydantic schemas).
-- **Functions & Methods**: **51** total via AST (`4` Protocol stubs + `47` concrete functions/methods, including `6` private helpers: `app._ensure_seeded`, `app._get_llm_client`, `filters._dietary_compatible`, `orchestrator._ensure_daily_ledger`, `orchestrator._replace_old_proposed_campaigns`, `orchestrator._fallback_customer_candidates`, `OpenAILLMClient._chat_json`).
-- **Verified**: **47/47** concrete functions/methods verified offline (`39 passed, 0 failed, 1 skipped`). Live API network execution for `OpenAILLMClient` remains **BLOCKED** pending `.env`.
+- **Functions & Methods**: **51** total via AST (`4` Protocol stubs + `47` concrete functions/methods, including `7` private helpers: `app._ensure_seeded`, `app._get_llm_client`, `filters._dietary_compatible`, `orchestrator._ensure_daily_ledger`, `orchestrator._replace_old_proposed_campaigns`, `orchestrator._fallback_customer_candidates`, `OpenAILLMClient._chat_json`).
+- **Verified**: **47/47** concrete functions/methods verified offline (`44 passed, 0 failed, 1 skipped`). Live API network execution for `OpenAILLMClient` remains **BLOCKED** pending `.env`.
 - **Confirmed Defects Found & Fixed**: **4** (`DEF-01`..`DEF-04`), all fixed and regression-tested.
 
 ---
@@ -40,26 +40,26 @@
 
 ---
 
-## 3. Complete Coverage Table (`src` and `app.py` — Total **92%**)
+## 3. Complete Coverage Table (`src` and `app.py` — Total **94%**)
 
 | Module | Stmts | Miss | Branch | BrPart | Cover | Missing Lines & Notable Uncovered Branches |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `app.py` | 57 | 2 | 12 | 2 | **94%** | `29` (`_get_llm_client` return when key set), `58` (`st.caption` live model) |
-| `src/agent/allocator.py` | 81 | 13 | 24 | 4 | **82%** | `51` (empty candidates), `102-107` (`NOTIFY` with `avail < 1`), `124->159`, `144-153` (successful `reconsider_item` returning `DISCOUNT`) |
+| `app.py` | 57 | 2 | 12 | 2 | **94%** | `29`, `58` |
+| `src/agent/allocator.py` | 81 | 1 | 24 | 3 | **96%** | `51`, `124->159`, `150->153` |
 | `src/agent/filters.py` | 47 | 0 | 16 | 0 | **100%** | — |
-| `src/agent/guardrails.py` | 42 | 6 | 26 | 7 | **81%** | `24, 29, 32, 34, 39, 44, 45->62` (individual mismatch/invalid-date/non-zero-notify error branches) |
-| `src/agent/lifecycle.py` | 163 | 16 | 84 | 18 | **86%** | `87, 91, 97, 101, 115, 126, 137, 187, 189, 217, 226, 236, 253, 266, 354, 356` (not-found / wrong-status defensive guards) |
+| `src/agent/guardrails.py` | 42 | 4 | 26 | 5 | **87%** | `24, 29, 39, 44, 45->62` |
+| `src/agent/lifecycle.py` | 163 | 14 | 84 | 16 | **88%** | `47->46, 87, 91, 97, 101, 115, 126, 137, 157->162, 187, 217, 226, 236, 253, 266, 354` |
 | `src/agent/messages.py` | 24 | 0 | 6 | 0 | **100%** | — |
-| `src/agent/orchestrator.py` | 170 | 8 | 56 | 4 | **94%** | `153` (empty batch/context early return), `219, 221` (dup/missing pid), `280-303` (1x guardrail reconsideration branch) |
-| `src/agent/parser.py` | 17 | 1 | 4 | 1 | **90%** | `32` (`llm_client is None` with non-empty instruction) |
-| `src/agent/signals.py` | 130 | 5 | 40 | 5 | **94%** | `25, 29, 39, 78, 98` (empty footfall / zero-avg / zero-cap guards) |
+| `src/agent/orchestrator.py` | 170 | 6 | 56 | 2 | **96%** | `26->exit, 219, 280-303` |
+| `src/agent/parser.py` | 17 | 1 | 4 | 1 | **90%** | `32` |
+| `src/agent/signals.py` | 130 | 5 | 40 | 5 | **94%** | `25, 29, 39, 78, 98` |
 | `src/config.py` | 38 | 0 | 0 | 0 | **100%** | — |
 | `src/db/*` + `src/models.py` | 184 | 0 | 26 | 0 | **100%** | — |
 | `src/llm/client.py` + `prompts.py` | 51 | 0 | 6 | 0 | **100%** | — |
-| `src/ui/campaigns.py` | 92 | 12 | 32 | 4 | **85%** | `74-75, 94-97, 100-101, 109` (empty run/campaign UI states), `146, 152, 160, 166` (UI `except ValueError` banners) |
-| `src/ui/dashboard.py` | 48 | 1 | 6 | 1 | **96%** | `103` (empty expiring batches UI info) |
-| `src/ui/history.py` | 25 | 1 | 6 | 2 | **90%** | `58` (empty runs UI info) |
-| **TOTAL** | **1169** | **65** | **344** | **48** | **92%** | — |
+| `src/ui/campaigns.py` | 92 | 9 | 32 | 3 | **89%** | `74-75, 94-97, 109, 152, 160, 166` |
+| `src/ui/dashboard.py` | 48 | 0 | 6 | 0 | **100%** | — |
+| `src/ui/history.py` | 25 | 1 | 6 | 2 | **90%** | `58, 61->77` |
+| **TOTAL** | **1169** | **43** | **344** | **39** | **94%** | — |
 
 ---
 
