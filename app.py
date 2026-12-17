@@ -54,6 +54,8 @@ def main() -> None:
             llm_client = _get_llm_client()
             if llm_client is None:
                 st.info("No LLM_API_KEY in .env — running in labelled safe fallback mode.")
+            else:
+                st.caption(f"Live LLM configured: `{get_settings().llm_model}`")
 
             if st.button("Run Campaign Agent", type="primary", use_container_width=True):
                 try:
