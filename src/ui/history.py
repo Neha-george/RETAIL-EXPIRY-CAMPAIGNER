@@ -39,45 +39,53 @@ def render_history_tab(conn: sqlite3.Connection) -> None:
     st.subheader("Campaign History & Audit Log")
     data = fetch_history_data(conn)
 
-    st.markdown("**Campaign Runs**")
-    if data["runs"]:
-        run_rows = [
-            {
-                "Run #": r["id"],
-                "Date": r["run_date"],
-                "Budget Input": format_inr(int(r["budget_input_paise"])),
-                "Units Covered": int(r["units_covered"]),
-                "Est. Cost Avoided": format_inr(int(r["estimated_cost_avoided_paise"])),
-                "Instruction Applied": bool(r["instruction_applied"]),
-                "Instruction": r["manager_instruction"] or "-",
-            }
-            for r in data["runs"]
-        ]
-        st.dataframe(run_rows, use_container_width=True, hide_index=True)
-    else:
-        st.info("No campaign runs recorded yet.")
+    with st.container(border=True):
+        st.markdown("**Campaign Runs**")
+        if data["runs"]:
+            run_rows = [
+                {
+                    "Run #": r["id"],
+                    "Date": r["run_date"],
+                    "Budget Input": format_inr(int(r["budget_input_paise"])),
+                    "Units Covered": int(r["units_covered"]),
+                    "Est. Cost Avoided": format_inr(int(r["estimated_cost_avoided_paise"])),
+                    "Instruction Applied": bool(r["instruction_applied"]),
+                    "Instruction": r["manager_instruction"] or "-",
+                }
+                for r in data["runs"]
+            ]
+            st.dataframe(run_rows, use_container_width=True, hide_index=True)
+        else:
+            st.info("No campaign runs recorded yet.")
 
-    st.markdown("**Recent Transactions (including Simulated Purchases)**")
-    if data["transactions"]:
-        tx_rows = [
-            {
-                "Tx #": t["id"],
-                "Basket ID": t["basket_id"],
-                "Customer": t["customer"],
-                "Product": t["product"],
-                "Qty": t["quantity"],
-                "Unit Price": format_inr(int(t["unit_price_paise"])),
-                "Discount": format_inr(int(t["discount_applied_paise"])),
-                "Date": t["tx_date"],
-            }
-            for t in data["transactions"]
-        ]
-        st.dataframe(tx_rows, use_container_width=True, hide_index=True)
+    with st.container(border=True):
+        st.markdown("**Recent Transactions (including Simulated Purchases)**")
+        if data["transactions"]:
+            tx_rows = [
+                {
+                    "Tx #": t["id"],
+                    "Basket ID": t["basket_id"],
+                    "Customer": t["customer"],
+                    "Product": t["product"],
+                    "Qty": t["quantity"],
+                    "Unit Price": format_inr(int(t["unit_price_paise"])),
+                    "Discount": format_inr(int(t["discount_applied_paise"])),
+                    "Date": t["tx_date"],
+                }
+                for t in data["transactions"]
+            ]
+            st.dataframe(tx_rows, use_container_width=True, hide_index=True)
+        else:
+            st.info("No transactions recorded yet.")
 
-    st.markdown("**Decision Audit Logs (Original Proposal vs. Final Decision)**")
-    for log in data["logs"]:
-        with st.expander(
-            f"Log #{log['id']} | Run #{log['run_id']} | {log['stage']} | {log['entity_ref']}",
-            expanded=False,
-        ):
-            st.json(log["payload_json"])
+    with st.container(border=True):
+        st.markdown("**Decision Audit Logs (Original Proposal vs. Final Decision)**")
+        if data["logs"]:
+            for log in data["logs"]:
+                with st.expander(
+                    f"Log #{log['id']} | Run #{log['run_id']} | {log['stage']} | {log['entity_ref']} | {log['created_at']}",
+                    expanded=False,
+                ):
+                    st.json(log["payload_json"])
+        else:
+            st.info("No audit logs recorded yet.")
