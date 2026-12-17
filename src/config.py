@@ -44,8 +44,13 @@ class Settings:
 
 
 def get_settings() -> Settings:
-    """Return current Settings instance."""
-    return Settings()
+    """Return current Settings instance reading dynamic environment overrides."""
+    return Settings(
+        db_path=Path(os.getenv("RETAIL_DB_PATH", str(DEFAULT_DB_PATH))),
+        llm_api_key=os.getenv("LLM_API_KEY", ""),
+        llm_base_url=os.getenv("LLM_BASE_URL", "https://api.openai.com/v1"),
+        llm_model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+    )
 
 
 def compute_unit_floor_paise(
