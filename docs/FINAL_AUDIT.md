@@ -77,7 +77,7 @@
 | 18–24 | Run Mgmt, Approval/Rejection, Purchase Simulation, Ignore/Expiry, Budget Ledger, Dates, Cost Avoided | **VERIFIED** | `test_lifecycle.py`, `test_edge_cases.py`, `test_db_and_math_audit.py`, `test_audit_gaps.py` | None |
 | 25 | Streamlit UI Interactive Testing | **PARTIAL** | `test_ui_smoke.py`, `test_streamlit_e2e.py` (`AppTest` verified DB state changes) | Manual visual browser check **BLOCKED** (not opened) |
 | 26 | End-to-End Business Scenarios (A–R) | **PARTIAL** | Scenarios A–Q **VERIFIED** offline across test suite; Scenario R (Live LLM) **BLOCKED** | Scenario R awaits `.env` key |
-| 27–32 | Security, Performance, Coverage, Docs, Defect Closure, Final Report | **VERIFIED** | Parameterized SQL, zero-PII prompts, `50.34 ms` seed / `29.46 ms` run, `92%` coverage, `4` defects fixed | None |
+| 27–32 | Security, Performance, Coverage, Docs, Defect Closure, Final Report | **VERIFIED** | Parameterized SQL, zero-PII prompts, `50.34 ms` seed / `29.46 ms` run, `94%` coverage, `4` defects fixed | None |
 
 ---
 
