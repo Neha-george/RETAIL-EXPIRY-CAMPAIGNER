@@ -1,4 +1,4 @@
-"""Streamlit entry point for Retail Expiry Campaigner (Step 4 basic UI)."""
+"""Streamlit entry point for Retail Expiry Campaigner (3-tab UI)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from src.db.schema import init_db
 from src.db.seed import DEFAULT_SEED_DATE, reset_database, seed_database
 from src.llm.client import OpenAILLMClient
 from src.ui.campaigns import render_campaigns_tab
+from src.ui.dashboard import render_dashboard_tab
+from src.ui.history import render_history_tab
 
 
 def _ensure_seeded(conn) -> None:
@@ -74,7 +76,15 @@ def main() -> None:
                 reset_database(conn, base_date=DEFAULT_SEED_DATE)
                 st.success("Demo database reset to initial seeded state.")
 
-        render_campaigns_tab(conn)
+        tab_dash, tab_camp, tab_hist = st.tabs(
+            ["Dashboard", "Campaign Generator", "History & Audit"]
+        )
+        with tab_dash:
+            render_dashboard_tab(conn, today)
+        with tab_camp:
+            render_campaigns_tab(conn, today=today)
+        with tab_hist:
+            render_history_tab(conn)
     finally:
         conn.close()
 
