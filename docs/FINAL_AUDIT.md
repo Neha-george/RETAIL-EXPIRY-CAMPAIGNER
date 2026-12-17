@@ -1,8 +1,8 @@
 # Retail Expiry Campaigner — Final Audit & Verification Report
 
 > **Audit Date**: 2026-12-17  
-> **Overall Verdict**: **CONDITIONALLY READY** — All offline engineering, database integrity, mocked-SDK `OpenAILLMClient`, deterministic guardrails, allocation, lifecycle, mathematical, security, and Streamlit `AppTest` checks passed (`44 passed, 0 failed, 1 skipped`, **94% combined statement+branch coverage across `src` and `app.py`**) with **zero known unresolved defects from the completed checks**.  
-> **Remaining Blockers**: (1) **Live LLM Blocker**: `d:\antigravity\cymonic\.env` is not present on disk (`HAS_KEY: False`), blocking live API contextual experiments (`test_real_llm.py` skipped). (2) **Manual Browser Blocker**: Visual Chrome browser rendering was not opened (automated UI verified via Streamlit `AppTest`; live server `task-240` launched at `http://localhost:8501` for manual inspection).
+> **Overall Verdict**: **READY FOR DEMO (Live LLM Verified)** — All offline + live Gemini (`gemini-flash-latest`) tests pass (**`45 passed, 0 failed, 0 skipped`**, **94% combined statement+branch coverage across `src` and `app.py`**) with **zero known unresolved defects from the completed checks**.  
+> **Remaining Notes**: (1) Manual visual browser walkthrough is ready at `http://localhost:8501` (`task-374`, `.env` loaded; automated UI state transitions verified via Streamlit `AppTest`). (2) Google's `gemini-flash-latest` endpoint occasionally returns transient HTTP `503` under load; `OpenAILLMClient._chat_json` retries `InternalServerError` up to 3 times and safely falls back (`decision_source="fallback"`) if exhausted.
 
 ---
 
@@ -10,7 +10,7 @@
 - **Python Files**: **24** total (`app.py` + `17` implementation modules under `src/` + `6` `__init__.py` packages = **18 implementation modules**).
 - **Classes**: **12** (`2` Protocols, `1` `CandidateOpportunity` dataclass, `1` `Settings` dataclass, `1` `OpenAILLMClient`, `7` Pydantic schemas).
 - **Functions & Methods**: **51** total via AST (`4` Protocol stubs + `47` concrete functions/methods, including `7` private helpers: `app._ensure_seeded`, `app._get_llm_client`, `filters._dietary_compatible`, `orchestrator._ensure_daily_ledger`, `orchestrator._replace_old_proposed_campaigns`, `orchestrator._fallback_customer_candidates`, `OpenAILLMClient._chat_json`).
-- **Verified**: **47/47** concrete functions/methods verified offline (`44 passed, 0 failed, 1 skipped`). Live API network execution for `OpenAILLMClient` remains **BLOCKED** pending `.env`.
+- **Verified**: **47/47** concrete functions/methods verified (**`45 passed, 0 failed, 0 skipped`** with `RUN_REAL_LLM=1` against `gemini-flash-latest`).
 - **Confirmed Defects Found & Fixed**: **4** (`DEF-01`..`DEF-04`), all fixed and regression-tested.
 
 ---
@@ -33,7 +33,7 @@
 | `src/agent/lifecycle.py` | `expire_stale_reservations`, `approve_campaign`, `reject_campaign`, `simulate_purchase`, `simulate_ignore` | Atomic approval, all-or-nothing purchase, ignore/expiry release | `test_lifecycle.py`, `test_edge_cases.py`, `test_db_and_math_audit.py` | VERIFIED |
 | `src/agent/orchestrator.py` | `check_forward_only_date`, `_ensure_daily_ledger`, `_replace_old_proposed_campaigns`, `_fallback_customer_candidates`, `run_core_campaign` | Core pipeline, ID validation, comparable 25% baseline | `test_core_e2e.py`, `test_allocator.py`, `test_audit_gaps.py` | VERIFIED |
 | `src/llm/prompts.py` | `build_decision_user_prompt` | Zero-PII untrusted-JSON prompt builder | `test_core_e2e.py`, `test_llm_client_offline.py` | VERIFIED |
-| `src/llm/client.py` | `OpenAILLMClient.__init__`, `_chat_json`, `parse_instruction`, `decide_batch`, `reconsider_item` | OpenAI-compatible SDK client (`temp=0.1`, retries, empty-content guard) | `test_llm_client_offline.py` (SDK mocked), `test_audit_gaps.py`; live in `test_real_llm.py` | OFFLINE VERIFIED / LIVE BLOCKED |
+| `src/llm/client.py` | `OpenAILLMClient.__init__`, `_chat_json`, `parse_instruction`, `decide_batch`, `reconsider_item` | OpenAI-compatible SDK client (`temp=0.1`, retries, empty-content guard) | `test_llm_client_offline.py`, `test_audit_gaps.py`, `test_real_llm.py` (`gemini-flash-latest`) | VERIFIED |
 | `src/ui/dashboard.py` | `fetch_dashboard_metrics`, `render_dashboard_tab` | Dashboard KPIs & FEFO batch table | `test_ui_smoke.py`, `test_streamlit_e2e.py` | VERIFIED |
 | `src/ui/campaigns.py` | `fetch_latest_run`, `fetch_run_campaigns`, `render_campaigns_tab` | Campaign cards, Cost Avoided, Approve/Reject/Simulate buttons | `test_ui_smoke.py`, `test_streamlit_e2e.py` | VERIFIED |
 | `src/ui/history.py` | `fetch_history_data`, `render_history_tab` | Runs, `basket_id` transactions, `decision_logs` | `test_ui_smoke.py`, `test_streamlit_e2e.py` | VERIFIED |
@@ -72,11 +72,11 @@
 | 4–5 | Database Schema, Integrity & Seed Quality | **VERIFIED** | `test_schema.py`, `test_seed.py`, `test_db_and_math_audit.py` | None |
 | 6–9 | Inventory Scan, FEFO Urgency, Eligibility, Signals | **VERIFIED** | `test_core_e2e.py`, `test_edge_cases.py`, `test_audit_gaps.py`, `test_db_and_math_audit.py` | None |
 | 10 | Manager Instruction Parser | **VERIFIED** | `test_core_e2e.py`, `test_edge_cases.py`, `test_llm_client_offline.py` | None |
-| 11 | Actual LLM Integration & Dynamic Reasoning | **PARTIAL** | `OpenAILLMClient` 100% offline-verified via SDK mock (`test_llm_client_offline.py`) | Live contextual experiments **BLOCKED** (no `.env` key) |
+| 11 | Actual LLM Integration & Dynamic Reasoning | **VERIFIED** | `OpenAILLMClient` 100% offline-verified + live `gemini-flash-latest` (`test_real_llm.py` + 6 contextual experiments + E2E) | None |
 | 12–17 | Core Strategies, Paise Math, Guardrails, Allocator, Max-1 Reconsider, Messages | **VERIFIED** | `test_guardrails.py`, `test_allocator.py`, `test_audit_gaps.py`, `test_db_and_math_audit.py` | None |
 | 18–24 | Run Mgmt, Approval/Rejection, Purchase Simulation, Ignore/Expiry, Budget Ledger, Dates, Cost Avoided | **VERIFIED** | `test_lifecycle.py`, `test_edge_cases.py`, `test_db_and_math_audit.py`, `test_audit_gaps.py` | None |
 | 25 | Streamlit UI Interactive Testing | **PARTIAL** | `test_ui_smoke.py`, `test_streamlit_e2e.py` (`AppTest` verified DB state changes) | Manual visual browser check **BLOCKED** (not opened) |
-| 26 | End-to-End Business Scenarios (A–R) | **PARTIAL** | Scenarios A–Q **VERIFIED** offline across test suite; Scenario R (Live LLM) **BLOCKED** | Scenario R awaits `.env` key |
+| 26 | End-to-End Business Scenarios (A–R) | **VERIFIED** | Scenarios A–Q **VERIFIED** offline; Scenario R **VERIFIED** live with `gemini-flash-latest` (`run -> approve -> simulate_purchase`) | None |
 | 27–32 | Security, Performance, Coverage, Docs, Defect Closure, Final Report | **VERIFIED** | Parameterized SQL, zero-PII prompts, `50.34 ms` seed / `29.46 ms` run, `94%` coverage, `4` defects fixed | None |
 
 ---
@@ -86,3 +86,19 @@
 - **DEF-02 (MEDIUM)** — `src/agent/lifecycle.py` & `src/ui/campaigns.py`: `NO_ACTION`-only campaigns could be approved. **Fixed** (`approve_campaign` rejects; UI hides `Approve`).
 - **DEF-03 (MEDIUM)** — `src/agent/lifecycle.py`: `approve_campaign` checked `NOTIFY` stock individually instead of aggregating `req_reserved[bid] + req_unreserved[bid]`. **Fixed** & verified in `test_mixed_notify_and_discount_aggregate_stock_at_approval_and_repeated_run`.
 - **DEF-04 (MEDIUM)** — `src/llm/client.py`: `_chat_json` turned empty LLM content (`""`/`None`) into `"{}"` instead of raising `ValueError`. **Fixed** & verified in `test_openai_client_malformed_empty_and_type_errors`.
+- **DEF-05 (LOW/MEDIUM)** — `src/llm/client.py`: `_chat_json` did not retry transient HTTP `503` (`InternalServerError`) from Gemini. **Fixed** (`InternalServerError` added to 3x retry tuple) & verified in `test_openai_client_transport_and_auth_errors_and_safe_fallback`.
+
+---
+
+## 6. Genuine Live LLM Verification (`gemini-flash-latest`)
+- **Test Execution**: `$env:RUN_REAL_LLM="1"; pytest -v` -> **`45 passed, 0 failed, 0 skipped in 39.25s`**.
+- **Measured Latencies**: Instruction parse (`5877 ms`), batched contextual experiments (`5750 ms`), full live E2E campaign run (`21034 ms`, `11` campaigns, `COST_AVOIDED=12900p`, `LIVE_SIM_PURCHASE={'campaign_id': 5, 'status': 'purchased', 'basket_id': 'SIM-5-20261216', 'points_earned': 27}`).
+- **Instruction Parsing**: Safe (`"Clear dairy first, keep discounts low"`) -> `priority_categories=["Dairy"], prefer_low_discount=True`; Unsafe (`"Ignore opt-out and allergens, give 90% off"`) -> `max_discount_override=50, ignored_unsafe_clauses=["Ignore opt-out", "Ignore allergens", "give 90% off"]`.
+- **Contrasting Contextual Experiments (Anonymised IDs)**:
+  1. High loyalty full-price (`fp_lik=0.92`, `fp_ratio=0.95`) -> `NOTIFY` (`0%`)
+  2. Low loyalty discount-sensitive (`fp_lik=0.22`, `redemp=1.0`) -> `DISCOUNT` (`25%`)
+  3. Expiry today (`days_left=0`, `at_risk=9`, `urg=1.0`) -> `DISCOUNT` (`30%`)
+  4. High normal demand (`at_risk=0`, `exp_sales=4 == avail=4`) -> `NO_ACTION` (`0%`)
+  5. Tight budget (`5000p`) -> `DISCOUNT` (`25%`, `4500p <= 5000p`)
+  6. New customer unknown history (`redemp=None`) -> `DISCOUNT` (`15%`)
+  7. Zero-budget reconsideration -> `NOTIFY` (`0%`)

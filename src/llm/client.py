@@ -7,7 +7,7 @@ import time
 from datetime import date
 from typing import Protocol
 
-from openai import APIConnectionError, APITimeoutError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 
 from src.config import get_settings
 from src.llm.prompts import (
@@ -80,7 +80,7 @@ class OpenAILLMClient:
                 if not content or not content.strip():
                     raise ValueError("Empty response content from LLM")
                 return json.loads(content)
-            except (APITimeoutError, RateLimitError, APIConnectionError) as exc:
+            except (APITimeoutError, RateLimitError, APIConnectionError, InternalServerError) as exc:
                 last_err = exc
                 time.sleep(0.5 * (2**attempt))
         raise RuntimeError(f"LLM API call failed after retries: {last_err}")

@@ -203,12 +203,13 @@ def test_openai_client_transport_and_auth_errors_and_safe_fallback(
             client._chat_json("sys", "usr")
         assert mock_sdk.chat.completions.create.call_count == 3
 
-    # Server 500 & BadRequest 400 (unsupported format)
-    mock_sdk.chat.completions.create.side_effect = openai.InternalServerError(
-        "Server err", response=resp_500, body=None
-    )
-    with pytest.raises(openai.InternalServerError):
-        client._chat_json("sys", "usr")
+    # Server 500 retries 3 times then raises RuntimeError; BadRequest 400 raises immediately
+    with patch("src.llm.client.time.sleep", return_value=None):
+        mock_sdk.chat.completions.create.side_effect = openai.InternalServerError(
+            "Server err", response=resp_500, body=None
+        )
+        with pytest.raises(RuntimeError, match="failed after retries"):
+            client._chat_json("sys", "usr")
 
     mock_sdk.chat.completions.create.side_effect = openai.BadRequestError(
         "Unsupported format", response=resp_400, body=None
