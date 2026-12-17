@@ -51,7 +51,7 @@ class ProductOfferSignal(BaseModel):
     unit_floor_paise: int
     max_safe_discount_pct: int
 
-    # FEFO demand & urgency (heuristic estimates explicitly labelled)
+    # Day-by-day FEFO demand & urgency (heuristic estimates explicitly labelled)
     units_sold_14d: int
     heuristic_expected_normal_sales: int
     at_risk_units: int
@@ -75,16 +75,16 @@ class CustomerSignalContext(BaseModel):
     is_today_slow_weekday: bool
     matches_usual_day: bool
 
-    # Store-visit & historical offer redemption (None = unknown)
+    # Store-visit & historical discount redemption (None = unknown)
     store_visits_30d: int
     store_recency_days: int
     is_new_customer: bool
     overall_full_price_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     heuristic_full_price_likelihood: float = Field(ge=0.0, le=1.0)
-    past_offers_received_30d: int
-    past_campaign_purchases_30d: int
-    past_campaign_ignores_30d: int
-    offer_redemption_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    past_discount_offers_30d: int
+    past_discount_purchases_30d: int
+    past_discount_ignores_30d: int
+    discount_redemption_rate: float | None = Field(default=None, ge=0.0, le=1.0)
 
     products: list[ProductOfferSignal] = Field(default_factory=list)
 

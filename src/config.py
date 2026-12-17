@@ -33,12 +33,11 @@ class Settings:
     contact_cooldown_days: int = 3
     max_discount_pct: int = 50
     prefer_low_discount_cap_pct: int = 15
-    max_loyalty_points: int = 400
-    point_cash_value_paise: int = 25  # ₹0.25 per point
 
-    # Price floor multipliers (integer percentage of cost_paise, always enforced)
+    # Price floor multipliers (integer percentage of cost_paise, rounded upwards)
     standard_floor_pct: int = 105  # 1.05x cost
-    last_day_floor_pct: int = 80   # 0.80x cost on expiry day (days_left == 0)
+    last_day_floor_pct: int = 80   # 0.80x cost on expiry day when exception enabled
+    allow_last_day_floor_exception: bool = False  # Disabled by default
 
     # Baseline comparison
     baseline_flat_discount_pct: int = 25
@@ -47,6 +46,26 @@ class Settings:
 def get_settings() -> Settings:
     """Return current Settings instance."""
     return Settings()
+
+
+def compute_unit_floor_paise(
+    cost_paise: int,
+    days_left: int,
+    allow_last_day_floor_exception: bool = False,
+) -> int:
+    """Compute minimum unit floor in paise, rounded upwards (ceiling)."""
+    settings = get_settings()
+    floor_pct = (
+        settings.last_day_floor_pct
+        if (days_left == 0 and allow_last_day_floor_exception)
+        else settings.standard_floor_pct
+    )
+    return (cost_paise * floor_pct + 99) // 100
+
+
+def compute_discount_paise(total_price_paise: int, discount_pct: int) -> int:
+    """Compute quantity-aware discount amount in paise using half-up rounding."""
+    return (total_price_paise * discount_pct + 50) // 100
 
 
 def format_inr(paise: int) -> str:
