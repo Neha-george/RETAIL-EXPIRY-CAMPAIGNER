@@ -10,10 +10,11 @@ from datetime import date, datetime
 from src.agent.allocator import CandidateOpportunity, score_and_allocate
 from src.agent.filters import filter_eligible_customers, scan_expiring_batches
 from src.agent.guardrails import build_safe_fallback_item, validate_item_decision
+from src.agent.lifecycle import expire_stale_reservations
 from src.agent.messages import render_customer_message
 from src.agent.parser import parse_manager_instruction
 from src.agent.signals import build_customer_signal_contexts
-from src.config import get_settings
+from src.config import compute_discount_paise, get_settings
 from src.db.connection import transaction
 from src.llm.client import LLMClientProtocol
 from src.models import CustomerSignalContext, LLMCustomerDecision, LLMItemDecision
@@ -104,6 +105,7 @@ def run_core_campaign(
     now_ts = datetime.now().isoformat(timespec="seconds")
 
     check_forward_only_date(conn, today)
+    expire_stale_reservations(conn, today)
 
     parsed_inst, inst_applied = parse_manager_instruction(instruction_text, llm_client)
     eff_max_disc = min(
@@ -333,6 +335,31 @@ def run_core_campaign(
         llm_client=llm_client,
     )
 
+    # Comparable baseline: flat 25% discount under identical budget, stock & eligibility constraints
+    base_budget = remaining_budget
+    base_stock: dict[int, int] = {
+        c.prod_sig.batch_id: c.prod_sig.available_stock for c in allocated
+    }
+    baseline_cost_paise = 0
+    for c in allocated:
+        if c.proposal.strategy == "NO_ACTION":
+            continue
+        bid = c.prod_sig.batch_id
+        qty = c.proposal.quantity
+        flat_cost = compute_discount_paise(
+            c.prod_sig.unit_price_paise * qty, settings.baseline_flat_discount_pct
+        )
+        if base_stock[bid] >= qty and flat_cost <= base_budget:
+            baseline_cost_paise += flat_cost
+            base_budget -= flat_cost
+            base_stock[bid] -= qty
+
+    actual_cost_paise = sum(c.offer_cost_paise for c in allocated)
+    units_covered = sum(
+        c.proposal.quantity for c in allocated if c.proposal.strategy != "NO_ACTION"
+    )
+    est_cost_avoided = max(0, baseline_cost_paise - actual_cost_paise)
+
     by_customer: dict[int, list[CandidateOpportunity]] = defaultdict(list)
     for cand in allocated:
         by_customer[cand.customer_id].append(cand)
@@ -412,10 +439,17 @@ def run_core_campaign(
                 ),
             )
 
+        conn.execute(
+            "UPDATE campaign_runs SET estimated_cost_avoided_paise = ?, units_covered = ? WHERE id = ?",
+            (est_cost_avoided, units_covered, run_id),
+        )
+
     return {
         "run_id": run_id,
         "instruction_applied": inst_applied,
         "parsed_instruction": parsed_inst,
         "campaigns_created": created_count,
         "remaining_budget_paise": remaining_budget,
+        "estimated_cost_avoided_paise": est_cost_avoided,
+        "units_covered": units_covered,
     }
