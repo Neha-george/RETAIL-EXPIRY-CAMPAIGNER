@@ -76,7 +76,9 @@ class OpenAILLMClient:
                         {"role": "user", "content": user_prompt},
                     ],
                 )
-                content = resp.choices[0].message.content or "{}"
+                content = resp.choices[0].message.content
+                if not content or not content.strip():
+                    raise ValueError("Empty response content from LLM")
                 return json.loads(content)
             except (APITimeoutError, RateLimitError, APIConnectionError) as exc:
                 last_err = exc
