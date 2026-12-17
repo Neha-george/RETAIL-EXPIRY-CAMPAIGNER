@@ -104,24 +104,28 @@ def approve_campaign(conn: sqlite3.Connection, campaign_id: int, today: date) ->
             "SELECT * FROM campaign_items WHERE campaign_id = ?", (campaign_id,)
         ).fetchall()
         actionable = [it for it in items if it["strategy"] != "NO_ACTION"]
+        if not actionable:
+            raise ValueError("Cannot approve a NO_ACTION-only campaign.")
 
-        # Aggregate stock check per batch
+        # Aggregate stock check per batch (reserved for DISCOUNT, unreserved for NOTIFY)
         req_reserved: dict[int, int] = defaultdict(int)
+        req_unreserved: dict[int, int] = defaultdict(int)
         for it in actionable:
             if it["valid_until"] < today_str or it["expiry_date"] < today_str:
                 raise ValueError(f"Item for batch #{it['batch_id']} is expired.")
             if it["strategy"] == "DISCOUNT":
                 req_reserved[int(it["batch_id"])] += int(it["quantity"])
+            else:
+                req_unreserved[int(it["batch_id"])] += int(it["quantity"])
 
-        for it in actionable:
-            bid = int(it["batch_id"])
+        for bid in set(req_reserved.keys()) | set(req_unreserved.keys()):
             batch = conn.execute(
                 "SELECT * FROM inventory_batches WHERE id = ?", (bid,)
             ).fetchone()
             if batch is None or batch["status"] != "active" or batch["expiry_date"] < today_str:
                 raise ValueError(f"Batch #{bid} is not active/unexpired.")
             unreserved = int(batch["quantity"]) - int(batch["reserved_quantity"])
-            needed = req_reserved.get(bid, 1)  # NOTIFY checks unreserved >= 1
+            needed = req_reserved[bid] + req_unreserved[bid]
             if unreserved < needed:
                 raise ValueError(f"Insufficient unreserved stock on batch #{bid}: {unreserved} < {needed}.")
 
@@ -178,7 +182,7 @@ def reject_campaign(conn: sqlite3.Connection, campaign_id: int) -> None:
     """Reject a proposed campaign without reserving stock or budget."""
     now_ts = datetime.now().isoformat(timespec="seconds")
     with transaction(conn, immediate=True):
-        row = conn.execute("SELECT status FROM campaigns WHERE id = ?", (campaign_id,)).fetchone()
+        row = conn.execute("SELECT run_id, status FROM campaigns WHERE id = ?", (campaign_id,)).fetchone()
         if row is None:
             raise ValueError(f"Campaign #{campaign_id} not found.")
         if row["status"] != "proposed":
@@ -186,6 +190,11 @@ def reject_campaign(conn: sqlite3.Connection, campaign_id: int) -> None:
         conn.execute(
             "UPDATE campaigns SET status = 'rejected', decided_at = ? WHERE id = ?",
             (now_ts, campaign_id),
+        )
+        conn.execute(
+            "INSERT INTO decision_logs (run_id, campaign_id, stage, entity_ref, payload_json, created_at) "
+            "VALUES (?, ?, 'reject', ?, ?, ?)",
+            (int(row["run_id"]), campaign_id, f"camp:{campaign_id}", json.dumps({"status": "rejected"}), now_ts),
         )
 
 
@@ -364,4 +373,9 @@ def simulate_ignore(conn: sqlite3.Connection, campaign_id: int) -> None:
         conn.execute(
             "UPDATE campaigns SET status = 'ignored', simulated_at = ? WHERE id = ?",
             (now_ts, campaign_id),
+        )
+        conn.execute(
+            "INSERT INTO decision_logs (run_id, campaign_id, stage, entity_ref, payload_json, created_at) "
+            "VALUES (?, ?, 'simulate_ignore', ?, ?, ?)",
+            (int(camp["run_id"]), campaign_id, f"camp:{campaign_id}", json.dumps({"released_paise": int(camp["total_offer_cost_paise"])}), now_ts),
         )

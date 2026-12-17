@@ -335,7 +335,7 @@ def run_core_campaign(
         llm_client=llm_client,
     )
 
-    # Comparable baseline: flat 25% discount under identical budget, stock & eligibility constraints
+    # Comparable baseline: flat 25% discount under identical budget, stock & safety constraints
     base_budget = remaining_budget
     base_stock: dict[int, int] = {
         c.prod_sig.batch_id: c.prod_sig.available_stock for c in allocated
@@ -346,10 +346,10 @@ def run_core_campaign(
             continue
         bid = c.prod_sig.batch_id
         qty = c.proposal.quantity
-        flat_cost = compute_discount_paise(
-            c.prod_sig.unit_price_paise * qty, settings.baseline_flat_discount_pct
-        )
-        if base_stock[bid] >= qty and flat_cost <= base_budget:
+        total_p = c.prod_sig.unit_price_paise * qty
+        flat_cost = compute_discount_paise(total_p, settings.baseline_flat_discount_pct)
+        floor_ok = (total_p - flat_cost) >= (c.prod_sig.unit_floor_paise * qty)
+        if floor_ok and base_stock[bid] >= qty and flat_cost <= base_budget:
             baseline_cost_paise += flat_cost
             base_budget -= flat_cost
             base_stock[bid] -= qty
@@ -358,7 +358,7 @@ def run_core_campaign(
     units_covered = sum(
         c.proposal.quantity for c in allocated if c.proposal.strategy != "NO_ACTION"
     )
-    est_cost_avoided = max(0, baseline_cost_paise - actual_cost_paise)
+    est_cost_avoided = baseline_cost_paise - actual_cost_paise
 
     by_customer: dict[int, list[CandidateOpportunity]] = defaultdict(list)
     for cand in allocated:

@@ -135,7 +135,8 @@ def render_campaigns_tab(conn: sqlite3.Connection, today: date | None = None) ->
                     st.code(camp["message_draft"], language="text")
 
             cid = int(camp["id"])
-            if camp["status"] == "proposed":
+            has_actionable = any(it["strategy"] != "NO_ACTION" for it in camp["items"])
+            if camp["status"] == "proposed" and has_actionable:
                 b1, b2, _ = st.columns([1, 1, 4])
                 if b1.button("Approve", key=f"app_{cid}"):
                     try:
@@ -151,7 +152,6 @@ def render_campaigns_tab(conn: sqlite3.Connection, today: date | None = None) ->
                         st.error(str(exc))
             elif camp["status"] == "approved":
                 b1, b2, _ = st.columns([1.4, 1.4, 3.2])
-                has_actionable = any(it["strategy"] != "NO_ACTION" for it in camp["items"])
                 if has_actionable and b1.button("Simulate Purchase", key=f"pur_{cid}"):
                     try:
                         simulate_purchase(conn, cid, sim_today)
