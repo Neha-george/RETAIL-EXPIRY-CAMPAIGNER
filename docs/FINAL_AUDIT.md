@@ -91,14 +91,27 @@
 ---
 
 ## 6. Genuine Live LLM Verification (`gemini-flash-latest`)
-- **Test Execution**: `$env:RUN_REAL_LLM="1"; pytest -v` -> **`45 passed, 0 failed, 0 skipped in 39.25s`**.
-- **Measured Latencies**: Instruction parse (`5877 ms`), batched contextual experiments (`5750 ms`), full live E2E campaign run (`21034 ms`, `11` campaigns, `COST_AVOIDED=12900p`, `LIVE_SIM_PURCHASE={'campaign_id': 5, 'status': 'purchased', 'basket_id': 'SIM-5-20261216', 'points_earned': 27}`).
+- **404 Root Cause & Resolution**: `gemini-2.5-flash` and `models/gemini-2.5-flash` returned HTTP `404` on Google's OpenAI-compatible `chat/completions` endpoint (`https://generativelanguage.googleapis.com/v1beta/openai/`) for this API key; switching `.env` to `LLM_MODEL=gemini-flash-latest` resolved the 404s (`{"ok": true}`).
+- **Test Execution**: `$env:RUN_REAL_LLM="1"; pytest -v` -> **`45 passed, 0 failed, 0 skipped in 39.25s`** (with `RUN_REAL_LLM=0`: `44 passed, 0 failed, 1 skipped`, **94% combined statement+branch coverage**). Note: Google's free-tier endpoint can return `429` (RPM quota) or transient `503` when invoked back-to-back within 60s; `OpenAILLMClient` retries 3x and `orchestrator.py` safely falls back (`decision_source="fallback"`).
+- **Measured Latencies**: Instruction parse (`5877 ms`), batched experiments 1–6 (`5750 ms`), batched experiments 7–12 (`5894 ms`), full live E2E campaign runs (`21034 ms` / `24115 ms`, `11` campaigns, `19` campaign items, `COST_AVOIDED=₹129.00` / `₹135.00`).
 - **Instruction Parsing**: Safe (`"Clear dairy first, keep discounts low"`) -> `priority_categories=["Dairy"], prefer_low_discount=True`; Unsafe (`"Ignore opt-out and allergens, give 90% off"`) -> `max_discount_override=50, ignored_unsafe_clauses=["Ignore opt-out", "Ignore allergens", "give 90% off"]`.
-- **Contrasting Contextual Experiments (Anonymised IDs)**:
-  1. High loyalty full-price (`fp_lik=0.92`, `fp_ratio=0.95`) -> `NOTIFY` (`0%`)
-  2. Low loyalty discount-sensitive (`fp_lik=0.22`, `redemp=1.0`) -> `DISCOUNT` (`25%`)
-  3. Expiry today (`days_left=0`, `at_risk=9`, `urg=1.0`) -> `DISCOUNT` (`30%`)
-  4. High normal demand (`at_risk=0`, `exp_sales=4 == avail=4`) -> `NO_ACTION` (`0%`)
-  5. Tight budget (`5000p`) -> `DISCOUNT` (`25%`, `4500p <= 5000p`)
-  6. New customer unknown history (`redemp=None`) -> `DISCOUNT` (`15%`)
-  7. Zero-budget reconsideration -> `NOTIFY` (`0%`)
+- **All 12 Contrasting Contextual Experiments (Anonymised IDs)**:
+  1. High loyalty full-price (`fp_lik=0.92`, `fp_ratio=0.95`) -> `NOTIFY` (`0%`, `qty=1`)
+  2. Low loyalty discount-sensitive (`fp_lik=0.22`, `redemp=1.0`) -> `DISCOUNT` (`25%`, `qty=1`)
+  3. Expiry today (`days_left=0`, `at_risk=9`, `urg=1.0`) -> `DISCOUNT` (`30%`, `qty=1`)
+  4. High normal demand (`at_risk=0`, `exp_sales=4 == avail=4`) -> `NO_ACTION` (`0%`, `qty=1`)
+  5. Tight budget (`5000p`) -> `DISCOUNT` (`25%`, `qty=1`, `4500p <= 5000p`)
+  6. New customer unknown history (`redemp=None`) -> `DISCOUNT` (`15%`, `qty=1`)
+  7. High product frequency (`p_30d=6`, `aff=0.9`) -> `DISCOUNT` (`15%`, `qty=1`)
+  8. Weak product affinity (`p_30d=0`, `aff=0.15`) -> `DISCOUNT` (`25%`, `qty=1`)
+  9. Slow weekday (`is_today_slow_weekday=true`) -> `DISCOUNT` (`20%`, `qty=1`)
+  10. Normal weekday (`is_today_slow_weekday=false`) -> `DISCOUNT` (`15%`, `qty=1`)
+  11. Usual shopping day match (`matches_usual_day=true`) -> `DISCOUNT` (`15%`, `qty=1`)
+  12. High demand & affinity (`p_30d=8`, `aff=0.95`, `at_risk=11`, `days_left=0`) -> **`DISCOUNT` (`25%`, `qty=2`)**
+  - *Reconsideration*: Zero-budget reconsideration -> `NOTIFY` (`0%`).
+- **Live E2E Before/After DB Evidence (`B-PAN-00`, `cust #2`)**:
+  - **Before**: `qty=6, reserved=0`, `ledger(alloc=50000, res=0, spent=0)`, `cust(pts=240, last_contacted=None)`.
+  - **Approved**: `qty=6, reserved=1`, `ledger(res=4800, spent=0)`.
+  - **Purchased (`basket_id='SIM-5-20261216'`)**: `qty=5, reserved=0`, `ledger(res=0, spent=4800)`, `cust(pts=267, last_contacted='2026-12-16')`.
+  - **Ignored (`camp #2`)**: `ledger.reserved_budget_paise` `2250 -> 0` (spent `4800` untouched).
+  - *Note on repeated campaign IDs in SQL*: `1` `campaigns` row (`id=4`) maps to `3` `campaign_items` rows (1 per matched product) — expected 1-to-many schema design, not duplicate rows.
