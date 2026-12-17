@@ -158,13 +158,17 @@ def run_core_campaign(
     ctx_by_cid = {c.customer_id: c for c in contexts}
 
     # Batch LLM calls (<= 10 customers per batch)
-    decisions: list[tuple[LLMCustomerDecision, str]] = []
+    decisions: list[tuple[LLMCustomerDecision, str, str]] = []
     batch_size = settings.llm_batch_size
+    is_mock_client = llm_client is not None and not hasattr(llm_client, "_client")
+    llm_source = "mock" if is_mock_client else "llm"
+
     for i in range(0, len(contexts), batch_size):
         chunk = contexts[i : i + batch_size]
         if llm_client is None:
             for c in chunk:
-                decisions.append(_safe_fallback_customer_decision(c, today, "No LLM client configured"))
+                dec, gs = _safe_fallback_customer_decision(c, today, "No LLM client configured")
+                decisions.append((dec, gs, "fallback"))
             continue
         try:
             resp = llm_client.decide_batch(
@@ -174,19 +178,66 @@ def run_core_campaign(
                 parsed_instruction=parsed_inst,
                 contexts=chunk,
             )
-            by_id = {d.customer_id: d for d in resp.decisions}
-            for c in chunk:
-                if c.customer_id in by_id:
-                    decisions.append((by_id[c.customer_id], "passed"))
+            expected_cids = {c.customer_id for c in chunk}
+            seen_cids: set[int] = set()
+            dup_cids: set[int] = set()
+            by_id: dict[int, LLMCustomerDecision] = {}
+
+            for d in resp.decisions:
+                if d.customer_id not in expected_cids:
+                    continue  # Reject invented customer_id
+                if d.customer_id in seen_cids:
+                    dup_cids.add(d.customer_id)
                 else:
-                    decisions.append(_safe_fallback_customer_decision(c, today, "Missing customer_id in LLM output"))
+                    seen_cids.add(d.customer_id)
+                    by_id[d.customer_id] = d
+
+            for c in chunk:
+                if c.customer_id in dup_cids:
+                    dec, gs = _safe_fallback_customer_decision(c, today, "Duplicate customer_id in LLM output")
+                    decisions.append((dec, gs, "fallback"))
+                    continue
+                if c.customer_id not in by_id:
+                    dec, gs = _safe_fallback_customer_decision(c, today, "Missing customer_id in LLM output")
+                    decisions.append((dec, gs, "fallback"))
+                    continue
+
+                cand = by_id[c.customer_id]
+                expected_pids = {p.product_id: p for p in c.products}
+                seen_pids: set[int] = set()
+                item_errors: list[str] = []
+                for it in cand.items:
+                    if it.product_id not in expected_pids:
+                        item_errors.append(f"invented product_id={it.product_id}")
+                    elif it.product_id in seen_pids:
+                        item_errors.append(f"duplicate product_id={it.product_id}")
+                    else:
+                        seen_pids.add(it.product_id)
+                        if it.batch_id != expected_pids[it.product_id].batch_id:
+                            item_errors.append(f"mismatched batch_id={it.batch_id}")
+                    if it.strategy not in ("NO_ACTION", "NOTIFY", "DISCOUNT"):
+                        item_errors.append(f"invalid core strategy={it.strategy}")
+                    if it.strategy in ("NO_ACTION", "NOTIFY") and it.offer_value != 0:
+                        item_errors.append(f"non-zero offer_value for {it.strategy}")
+                missing_pids = set(expected_pids.keys()) - seen_pids
+                if missing_pids:
+                    item_errors.append(f"missing product_ids={sorted(missing_pids)}")
+
+                if item_errors:
+                    dec, gs = _safe_fallback_customer_decision(
+                        c, today, f"Invalid LLM item decisions: {'; '.join(item_errors)}"
+                    )
+                    decisions.append((dec, gs, "fallback"))
+                else:
+                    decisions.append((cand, "passed", llm_source))
         except Exception as exc:
             for c in chunk:
-                decisions.append(_safe_fallback_customer_decision(c, today, f"LLM error: {type(exc).__name__}"))
+                dec, gs = _safe_fallback_customer_decision(c, today, f"LLM error: {type(exc).__name__}")
+                decisions.append((dec, gs, "fallback"))
 
     created_count = 0
     with transaction(conn, immediate=True):
-        for dec, g_status in decisions:
+        for dec, g_status, dec_source in decisions:
             ctx = ctx_by_cid.get(dec.customer_id)
             if ctx is None:
                 continue
@@ -267,7 +318,13 @@ def run_core_campaign(
                     run_id,
                     camp_id,
                     f"cust:{dec.customer_id}",
-                    json.dumps({"original_llm_proposal": dec.model_dump(mode="json"), "guardrail_status": g_status}),
+                    json.dumps(
+                        {
+                            "decision_source": dec_source,
+                            "original_llm_proposal": dec.model_dump(mode="json"),
+                            "guardrail_status": g_status,
+                        }
+                    ),
                     now_ts,
                 ),
             )

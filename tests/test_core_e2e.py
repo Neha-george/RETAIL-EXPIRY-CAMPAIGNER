@@ -141,3 +141,86 @@ def test_core_e2e_run_and_forward_only_date(seeded_conn: sqlite3.Connection) -> 
             budget_input_paise=50000,
             llm_client=mock_llm,
         )
+
+
+def test_llm_id_validation_and_source_distinction(seeded_conn: sqlite3.Connection) -> None:
+    class BadIDsLLMClient(MockCoreLLMClient):
+        def decide_batch(self, today, remaining_budget_paise, effective_max_discount, parsed_instruction, contexts):
+            decisions = []
+            for idx, ctx in enumerate(contexts):
+                p = ctx.products[0]
+                if idx == 0:
+                    # Invented batch_id + missing remaining products
+                    decisions.append(
+                        LLMCustomerDecision(
+                            customer_id=ctx.customer_id,
+                            items=[
+                                LLMItemDecision(
+                                    product_id=p.product_id,
+                                    batch_id=999999,
+                                    strategy="DISCOUNT",
+                                    offer_value=10,
+                                    quantity=1,
+                                    valid_until=today,
+                                    reason="Invented batch_id test decision.",
+                                )
+                            ],
+                            message_hook="Freshness update:",
+                        )
+                    )
+                elif idx == 1:
+                    # Duplicate customer_id
+                    for _ in range(2):
+                        decisions.append(
+                            LLMCustomerDecision(
+                                customer_id=ctx.customer_id,
+                                items=[
+                                    LLMItemDecision(
+                                        product_id=p2.product_id,
+                                        batch_id=p2.batch_id,
+                                        strategy="NOTIFY",
+                                        offer_value=0,
+                                        quantity=1,
+                                        valid_until=today,
+                                        reason="Duplicate customer_id test decision.",
+                                    )
+                                    for p2 in ctx.products
+                                ],
+                                message_hook="Freshness update:",
+                            )
+                        )
+                # idx >= 2 omitted -> missing customer_id
+            # Also add invented customer_id
+            decisions.append(
+                LLMCustomerDecision(
+                    customer_id=888888,
+                    items=[
+                        LLMItemDecision(
+                            product_id=1,
+                            batch_id=1,
+                            strategy="NOTIFY",
+                            offer_value=0,
+                            quantity=1,
+                            valid_until=today,
+                            reason="Invented customer_id test decision.",
+                        )
+                    ],
+                    message_hook="Freshness update:",
+                )
+            )
+            return LLMBatchResponse(decisions=decisions)
+
+    res = run_core_campaign(
+        seeded_conn,
+        today=DEFAULT_SEED_DATE,
+        budget_input_paise=50000,
+        llm_client=BadIDsLLMClient(),
+    )
+    logs = seeded_conn.execute(
+        "SELECT payload_json FROM decision_logs WHERE run_id = ?", (res["run_id"],)
+    ).fetchall()
+    assert len(logs) > 0
+    for r in logs:
+        assert '"decision_source": "fallback"' in r["payload_json"]
+        assert '"guardrail_status": "fallback"' in r["payload_json"]
+
