@@ -25,7 +25,7 @@ class Settings:
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
     llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
     llm_temperature: float = 0.1
-    llm_batch_size: int = 10
+    llm_batch_size: int = 15
     llm_timeout_seconds: float = 25.0
 
     # Business rules
